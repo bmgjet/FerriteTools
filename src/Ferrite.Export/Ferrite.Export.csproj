@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Engine-neutral exporters over Ferrite.Content: render meshes (incl. generated LODs) and server meshes to
+       OBJ, GPU textures to PNG (CPU BC decode + sampler swizzles), audio to OGG/WAV, video as cooked, animation
+       clips / terrains / collision / materials / cooked assets to JSON. No game-engine dependency.
+       Ported from RustBuild's Bundle Explorer (scripts/BundleExplorer.Ferrite.cs, scripts/FerriteAssets.cs).
+       net8.0 so it can be used from any current .NET project (RustBuild itself is net8.0). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Ferrite.Export</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ferrite.Content\Ferrite.Content.csproj" />
+  </ItemGroup>
+</Project>

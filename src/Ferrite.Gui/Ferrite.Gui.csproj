@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- WPF content browser/editor over Ferrite.Edit + Ferrite.Export: browse packs/kinds, preview, extract,
+       replace text/audio/texture/raw blobs, and save an overlay content folder. Windows only (net11.0-windows). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Ferrite.Gui</RootNamespace>
+    <AssemblyName>FerriteContentEditor</AssemblyName>
+    <ApplicationIcon>ferrite-core-inductor.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="ferrite-core-inductor.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ferrite.Edit\Ferrite.Edit.csproj" />
+    <ProjectReference Include="..\Ferrite.Export\Ferrite.Export.csproj" />
+  </ItemGroup>
+</Project>

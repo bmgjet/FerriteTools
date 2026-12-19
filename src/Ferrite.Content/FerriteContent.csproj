@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Ferrite engine content readers (Rust's new-engine client/server packs: data\content\*.fpack + store\*.fblk).
+       Ported from the managed Ferrite.Content assembly that ships with the Ferrite client/server
+       (server\bin\Ferrite.Content.dll — decompiled), trimmed to the reading side: no overlays, no engine
+       orchestration, no writing. Net8.0 so the RustBuild editor (net8.0) can use it. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>RustBuild.FerriteContent</AssemblyName>
+    <RootNamespace>Ferrite.Content</RootNamespace>
+    <NoWarn>CS0162;CS0168;CS0219;CS0414;CS0649;CS0169;CS8632;CS0067;CS0660;CS0661;SYSLIB0050;CS1591;NU1701</NoWarn>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+  </PropertyGroup>
+</Project>

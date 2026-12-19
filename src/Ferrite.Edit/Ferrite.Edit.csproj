@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Editing layer over Ferrite.Content + Ferrite.Core: replaces blobs inside an fpack's entries while keeping
+       shared bucket files, client/server bucket tables and FBKT footer hashes consistent, and materializes an
+       overlay content folder (hardlinks for untouched files, real files for modified packs/store files). -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Ferrite.Edit</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ferrite.Core\Ferrite.Core.csproj" />
+    <ProjectReference Include="..\Ferrite.Content\Ferrite.Content.csproj" />
+    <ProjectReference Include="..\Ferrite.Export\Ferrite.Export.csproj" />
+  </ItemGroup>
+</Project>

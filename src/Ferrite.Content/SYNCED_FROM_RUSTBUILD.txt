@@ -1,0 +1,3 @@
+﻿These sources are a copy of RustBuild's libs\FerriteContent (tools\sync_ferritetools.ps1).
+Edit them in RustBuild and re-run the sync; local edits here are overwritten.
+Last sync: 2026-12-20 04:57

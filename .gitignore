@@ -1,0 +1,13 @@
+# build output
+bin/
+obj/
+release/
+.vs/
+*.user
+TestResults/
+
+# disassembled game client code: never published (Facepunch's code, not part of FerriteTools)
+client_decomp/
+
+# local scratch
+.tmp/

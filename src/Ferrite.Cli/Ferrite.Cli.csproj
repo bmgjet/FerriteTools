@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ferrite.Core\Ferrite.Core.csproj" />
+    <ProjectReference Include="..\Ferrite.Edit\Ferrite.Edit.csproj" />
+    <ProjectReference Include="..\Ferrite.Export\Ferrite.Export.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <AssemblyName>ferrite</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8619;CS8625</NoWarn>
+  </PropertyGroup>
+
+</Project>

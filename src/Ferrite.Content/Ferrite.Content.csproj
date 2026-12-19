@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Ferrite engine content readers (Rust's new-engine client/server packs: data\content\*.fpack + store\*).
+       SYNCED FROM RustBuild libs\FerriteContent by RustBuild's tools\sync_ferritetools.ps1: edit there, not here.
+       net8.0 so both RustBuild (net8.0) and newer projects can use it. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Ferrite.Content</AssemblyName>
+    <RootNamespace>Ferrite.Content</RootNamespace>
+    <NoWarn>CS0162;CS0168;CS0219;CS0414;CS0649;CS0169;CS8632;CS0067;CS0660;CS0661;SYSLIB0050;CS1591;NU1701</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.tsv" LogicalName="Ferrite.Content.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

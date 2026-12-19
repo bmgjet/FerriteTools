@@ -1,0 +1,13 @@
+﻿<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Ferrite.Cli/Ferrite.Cli.csproj" />
+    <Project Path="src/Ferrite.Content/Ferrite.Content.csproj" />
+    <Project Path="src/Ferrite.Core/Ferrite.Core.csproj" />
+    <Project Path="src/Ferrite.Edit/Ferrite.Edit.csproj" />
+    <Project Path="src/Ferrite.Export/Ferrite.Export.csproj" />
+    <Project Path="src/Ferrite.Gui/Ferrite.Gui.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ferrite.Core.Tests/Ferrite.Core.Tests.csproj" />
+  </Folder>
+</Solution>
