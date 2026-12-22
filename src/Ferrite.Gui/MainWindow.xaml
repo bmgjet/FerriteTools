@@ -47,8 +47,8 @@
                       HeadersVisibility="Column" GridLinesVisibility="None"
                       EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"
                       VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
-                      CanUserSortColumns="False" CanUserReorderColumns="False" RowHeight="24"
-                      SelectionChanged="EntriesGrid_SelectionChanged">
+                      CanUserSortColumns="True" CanUserReorderColumns="False" RowHeight="24"
+                      SelectionChanged="EntriesGrid_SelectionChanged" Sorting="EntriesGrid_Sorting">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Pack" Binding="{Binding PackName}" Width="78"/>
                     <DataGridTextColumn Header="Path" Binding="{Binding EntryPath}" Width="*"/>

@@ -104,6 +104,7 @@ public partial class MainWindow : Window
             _view.Filter = FilterItem;
             PopulateCombos();
             EntriesGrid.ItemsSource = _view;
+            foreach (var column in EntriesGrid.Columns) column.SortDirection = null;   // a new folder starts in pack order
             UpdateStatus();
         }
         catch (Exception ex)
@@ -226,6 +227,27 @@ public partial class MainWindow : Window
         if (ReferenceEquals(item, _selected)) return;
         _selected = item;
         ShowPreview(item);
+    }
+
+    /// <summary>Column header click: sorts by that column's value (sizes by bytes, not their text); a second click reverses it.</summary>
+    void EntriesGrid_Sorting(object sender, DataGridSortingEventArgs e)
+    {
+        e.Handled = true;   // never the grid's own sort: it goes through reflection, slow for 400,000+ entries
+        if (_busy || _view is not ListCollectionView view) return;
+        var first = EntryComparer.FirstDirection(e.Column.SortMemberPath);
+        var direction = e.Column.SortDirection == null ? first
+            : e.Column.SortDirection == ListSortDirection.Ascending ? ListSortDirection.Descending : ListSortDirection.Ascending;
+        System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+        try
+        {
+            view.CustomSort = new EntryComparer(e.Column.SortMemberPath, direction);
+            foreach (var column in EntriesGrid.Columns) column.SortDirection = null;
+            e.Column.SortDirection = direction;
+        }
+        finally { System.Windows.Input.Mouse.OverrideCursor = null; }
+        // keep the selected entry in sight; without one, start at the top of the new order
+        var show = EntriesGrid.SelectedItem ?? (view.Count > 0 ? view.GetItemAt(0) : null);
+        if (show != null) EntriesGrid.ScrollIntoView(show);
     }
 
     void EntriesGrid_PreviewMouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)

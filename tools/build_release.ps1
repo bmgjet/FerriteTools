@@ -3,9 +3,9 @@
 #   ferrite.exe                the command line, self-contained single file
 #   lib\                       Ferrite.Content / Export / Edit / Core DLLs for .NET 8 and later + XML docs
 #   README.md, LICENSE.md, docs\LIBRARY.md, ferrite-core-inductor.ico
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_release.ps1 [-Version 1.0.0] [-Dotnet <dotnet.exe>]
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_release.ps1 [-Version 1.2.0] [-Dotnet <dotnet.exe>]
 # Needs the .NET 11 SDK (on PATH, or %USERPROFILE%\.dotnet\dotnet.exe).
-param([string]$Version = '1.0.0', [string]$Dotnet = '')
+param([string]$Version = '1.2.0', [string]$Dotnet = '')
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 if (-not $Dotnet) {

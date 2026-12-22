@@ -33,7 +33,8 @@ content folder (changed files written, the rest hardlinked or copied).
 
 ## Ferrite Content Editor
 
-- **Browse:** filter by pack (client / server), kind, path text, or only edited entries.
+- **Browse:** filter by pack (client / server), kind, path text, or only edited entries. Click a column heading (Size, Path, Kind …) to sort by it;
+  click again to reverse the order.
 - **3D preview:** Prefab, Model (e.g. `.fbx`), Scene, RenderMesh and Mesh entries are drawn in 3D with their colour
   textures, the way the game shows them up close: rigged models posed by their bones, and lower LOD levels, shadow proxies and
   rotor blur discs left out.
