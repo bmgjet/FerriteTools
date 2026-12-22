@@ -26,6 +26,15 @@ public static class ContentCommands
                                             --exact: text is a full path (all entries of that path)
               kinds: Prefab Scene Data Model Mesh RenderMesh GpuTexture Texture RenderMaterial AudioClip
                      Text Clip ConvexMesh TriangleMeshBvh33 TriangleMeshBvh34 VideoClip TerrainData …
+          export-gltf <dir> <path> <out.glb> [--clips <text>] [--limit N] [--texture-size N]
+                                            a Prefab, Model (.fbx) or Scene as one .glb: object tree, meshes,
+                                            skeletons, textures and the animation clips of its own file.
+                                            <path>: a full path, or text that only one such asset contains.
+                                            --clips adds clips whose file path or name contains the text
+                                            (at most --limit, default 50) and tells when one was made on
+                                            another skeleton
+          save-script-index <dir> [file]    save the content's script index as a spare for Ferrite builds that
+                                            ship without one (default: ferrite_scriptindex.bin beside ferrite.exe)
 """;
 
     static string ContentDir(string dir)
@@ -123,6 +132,62 @@ public static class ContentCommands
         }
         Console.WriteLine($"{n} entr{(n == 1 ? "y" : "ies")} → {files} file(s), {failed} failed");
         return failed > 0 && files == 0 ? 1 : 0;
+    }
+
+    public static int ExportGltf(List<string> rest)
+    {
+        var (pos, opt) = Parse(rest);
+        if (pos.Count < 3) throw new ArgumentException("usage: export-gltf <dir> <path> <out.glb> [--clips <text>] [--limit N] [--texture-size N]");
+        using var store = FerriteStore.Open(ContentDir(pos[0]));
+        static bool Has3D(CookedKind k) => k is CookedKind.Prefab or CookedKind.Model or CookedKind.Scene;
+        var hits = Matches(store, pos[1], null, true).Where(h => Has3D(h.pack.Entries[h.entry].Kind)).ToList();
+        if (hits.Count == 0) hits = Matches(store, pos[1], null, false).Where(h => Has3D(h.pack.Entries[h.entry].Kind)).ToList();
+        if (hits.Count == 0) throw new ArgumentException($"no Prefab, Model or Scene matches '{pos[1]}'");
+        if (hits.Select(h => h.path).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
+            throw new ArgumentException($"{hits.Count} assets match '{pos[1]}'; give the full path of one:\n" + string.Join("\n", hits.Select(h => "  " + h.path).Distinct().Take(10)));
+
+        var clips = new List<(ContentPack, int)>();
+        if (opt.TryGetValue("clips", out var text) && text.Length > 0)
+        {
+            int limit = opt.TryGetValue("limit", out var l) ? int.Parse(l) : 50;
+            var seen = new HashSet<AssetId>();
+            foreach (var p in store.Packs)
+                for (int i = 0; i < p.EntryCount && clips.Count < limit; i++)
+                {
+                    if (p.Entries[i].IsTombstone || p.Entries[i].Kind != CookedKind.Clip) continue;
+                    if (!(store.PathOf(p, i) ?? "").Contains(text, StringComparison.OrdinalIgnoreCase) && !ClipName(store.ReadBlob(p, i)).Contains(text, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (seen.Add(p.Entries[i].Id)) clips.Add((p, i));
+                }
+            if (clips.Count == 0) Console.WriteLine($"no clip's path or name contains '{text}'");
+            else if (clips.Count >= limit) Console.WriteLine($"… stopped at {limit} clips (--limit)");
+        }
+        var ex = new GltfExporter(store);
+        if (opt.TryGetValue("texture-size", out var ts)) ex.MaxTextureSize = int.Parse(ts);
+        var r = ex.Export(hits[0].pack, hits[0].entry, clips) ?? throw new InvalidDataException($"{hits[0].path} couldn't be read");
+        string file = Path.GetFullPath(pos[2]);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, r.Glb);
+        Console.WriteLine($"{hits[0].path}: {r.Nodes:N0} objects, {r.Meshes:N0} meshes, {r.Skins} skeletons, {r.Textures} textures, {r.Clips.Count} clips → {file} ({ContentExporter.Size(r.Glb.Length)})");
+        if (r.Truncated) Console.WriteLine($"  more than {PrefabMeshes.DefaultMaxParts:N0} meshes: the rest were left out");
+        foreach (var c in r.Clips)
+            Console.WriteLine($"  clip {c.Name}: {c.Bones} bones{(c.MissingBones > 0 ? $", {c.MissingBones} not in this asset" : "")}{(c.OtherSkeleton ? "  — made on another skeleton: it will look distorted here (export its own .fbx instead)" : "")}");
+        return 0;
+    }
+
+    static unsafe string ClipName(byte[] blob)
+    {
+        if (blob == null) return "";
+        fixed (byte* p = blob) return CookedClip.TryOpen(p, blob.Length, out var c) ? System.Text.Encoding.UTF8.GetString(c.Name) : "";
+    }
+
+    public static int SaveScriptIndex(List<string> args)
+    {
+        if (args.Count < 1) throw new ArgumentException("usage: save-script-index <dir> [file]");
+        using var store = FerriteStore.Open(ContentDir(args[0]));
+        string file = Path.GetFullPath(args.Count > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, ScriptIndexTable.FileName));
+        ScriptIndexTable.Save(store, file);
+        Console.WriteLine($"saved {file} ({ContentExporter.Size(new FileInfo(file).Length)}); used when a content folder has no script index");
+        return 0;
     }
 
     static (List<string> pos, Dictionary<string, string> opt) Parse(List<string> args)

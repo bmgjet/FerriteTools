@@ -3,7 +3,7 @@
        shared bucket files, client/server bucket tables and FBKT footer hashes consistent, and materializes an
        overlay content folder (hardlinks for untouched files, real files for modified packs/store files). -->
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFrameworks>net8.0;net11.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

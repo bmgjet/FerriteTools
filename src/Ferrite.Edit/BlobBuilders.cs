@@ -209,9 +209,14 @@ public static class BlobBuilders
 
     // ---------- gpu texture (FGTX) ----------
 
-    /// <summary>Converts a decoded RGBA8 image to an uncompressed RGBA8 single-mip FGTX blob (rows flipped to
-    /// Unity's bottom-up order), preserving the template's name, asset id and sampling flags.</summary>
-    public static byte[] RebuildGpuTexture(byte[] template, Rgba8Image img)
+    /// <summary>
+    /// Builds an FGTX blob from an RGBA8 image (rows flipped to Unity's bottom-up order), keeping the template's name, asset id and
+    /// sampling flags. The image is compressed like the texture it replaces: BC5 stays BC5; a one-channel BC4 map stays BC4
+    /// when the image still is one; an opaque BC1 stays BC1; other block formats become BC7. An uncompressed texture stays uncompressed, and so
+    /// does an image whose sides aren't multiples of 4. Mipmaps are made when the template had them.
+    /// </summary>
+    /// <param name="uncompressed">store RGBA8 whatever the template's format (exact pixels, several times the size)</param>
+    public static byte[] RebuildGpuTexture(byte[] template, Rgba8Image img, bool uncompressed = false)
     {
         if (img == null || img.Width <= 0 || img.Height <= 0 || img.Pixels == null
             || (long)img.Width * img.Height * 4 != img.Pixels.Length)
@@ -221,6 +226,7 @@ public static class BlobBuilders
 
         GpuTextureHeader h;
         byte[] name;
+        bool mips;
         unsafe
         {
             fixed (byte* p = template)
@@ -229,6 +235,7 @@ public static class BlobBuilders
                     throw new InvalidDataException("current blob is not a valid FGTX (GpuTexture) container");
                 h = t.Header;
                 name = t.Name.ToArray();
+                mips = t.MipCount > 1;
             }
         }
         if ((h.Flags & (GpuTextureFlags.Cube | GpuTextureFlags.Volume)) != 0 || h.Layers > 0)
@@ -248,18 +255,65 @@ public static class BlobBuilders
         h.Height = img.Height;
         h.SourceWidth = img.Width;
         h.SourceHeight = img.Height;
-        h.Format = GpuPixelFormat.Rgba8;
         h.Layers = 0;
-        h.SwizzleR = GpuSwizzle.Identity;
-        h.SwizzleG = GpuSwizzle.Identity;
-        h.SwizzleB = GpuSwizzle.Identity;
-        h.SwizzleA = GpuSwizzle.Identity;
-        h.Flags &= ~(GpuTextureFlags.Cube | GpuTextureFlags.Volume | GpuTextureFlags.SingleChannel);
+        h.Flags &= ~(GpuTextureFlags.Cube | GpuTextureFlags.Volume);
         if (alpha) h.Flags |= GpuTextureFlags.HasAlpha;
         else h.Flags &= ~(GpuTextureFlags.HasAlpha | GpuTextureFlags.AlphaIsTransparency);
-        return GpuTextureFormat.Write(h, name, new[] { pixels });
+
+        var was = h.Format;
+        var to = GpuPixelFormat.Rgba8;
+        if (!uncompressed && GpuTextureFormat.IsBlock(was) && img.Width % 4 == 0 && img.Height % 4 == 0)
+            to = was switch
+            {
+                GpuPixelFormat.Bc5 => GpuPixelFormat.Bc5,
+                GpuPixelFormat.Bc4 when TakeOneChannel(pixels, h) is { } one => UseOneChannel(one),
+                GpuPixelFormat.Bc1Rgb when !alpha => GpuPixelFormat.Bc1Rgb,
+                _ => GpuPixelFormat.Bc7,
+            };
+        GpuPixelFormat UseOneChannel(byte[] one) { pixels = one; return GpuPixelFormat.Bc4; }
+        if (to != GpuPixelFormat.Bc4)
+        {
+            // the image has the channels as shaders see them: no swizzle any more
+            h.SwizzleR = h.SwizzleG = h.SwizzleB = h.SwizzleA = GpuSwizzle.Identity;
+            h.Flags &= ~GpuTextureFlags.SingleChannel;
+        }
+        h.Format = to;
+        var flags = h.Flags;
+        if (to == GpuPixelFormat.Bc5) flags |= GpuTextureFlags.NormalMap;
+        if (to == GpuPixelFormat.Bc4) flags &= ~(GpuTextureFlags.PreservedCoverage | GpuTextureFlags.AlphaIsTransparency);
+        var levels = mips ? MipChain.Build(pixels, img.Width, img.Height, flags) : new List<byte[]> { pixels };
+        if (to != GpuPixelFormat.Rgba8)
+            for (int l = 0; l < levels.Count; l++)
+                levels[l] = BlockEncoder.Encode(levels[l], GpuTextureFormat.MipSize(img.Width, l), GpuTextureFormat.MipSize(img.Height, l), to);
+        return GpuTextureFormat.Write(h, name, levels.ToArray());
     }
 
-    public static byte[] RebuildGpuTexture(byte[] template, byte[] pngFile)
-        => RebuildGpuTexture(template, PngReader.Decode(pngFile));
+    /// <summary>The one channel a BC4 texture's swizzle spreads over RGBA, in the red channel of a new picture; null when the
+    /// image no longer has that shape (say, a grey map replaced by a coloured one).</summary>
+    static byte[] TakeOneChannel(byte[] px, in GpuTextureHeader h)
+    {
+        var sw = new[] { h.SwizzleR, h.SwizzleG, h.SwizzleB, h.SwizzleA };
+        if (sw[0] == GpuSwizzle.Identity) sw[0] = GpuSwizzle.R;   // (as the decoder shows an unswizzled BC4: value, 0, 0, 1)
+        if (sw[1] == GpuSwizzle.Identity) sw[1] = GpuSwizzle.Zero;
+        if (sw[2] == GpuSwizzle.Identity) sw[2] = GpuSwizzle.Zero;
+        if (sw[3] == GpuSwizzle.Identity) sw[3] = GpuSwizzle.One;
+        int from = Array.IndexOf(sw, GpuSwizzle.R);
+        if (from < 0) return null;
+        const int Slack = 2;
+        var o = new byte[px.Length];
+        for (int i = 0; i < px.Length; i += 4)
+        {
+            int v = px[i + from];
+            for (int c = 0; c < 4; c++)
+            {
+                int want = sw[c] switch { GpuSwizzle.R => v, GpuSwizzle.Zero => 0, GpuSwizzle.One => 255, _ => -1000 };
+                if (Math.Abs(px[i + c] - want) > Slack) return null;
+            }
+            o[i] = o[i + 1] = o[i + 2] = (byte)v; o[i + 3] = 255;
+        }
+        return o;
+    }
+
+    public static byte[] RebuildGpuTexture(byte[] template, byte[] pngFile, bool uncompressed = false)
+        => RebuildGpuTexture(template, PngReader.Decode(pngFile), uncompressed);
 }

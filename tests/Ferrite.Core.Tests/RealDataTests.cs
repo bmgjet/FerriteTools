@@ -477,6 +477,7 @@ public class RealDataTests
     [Fact]
     public void RealTextureDecodeMip0()
     {
+        if (!ClientAvailable) return;
         // BC1 512x512 (0000.fblk container 2, code 1) — end-anchored pixel region
         var fblk = FblkFile.Load(File.ReadAllBytes(Path.Combine(ContentRoot, "store", "gpu-texture", "0000.fblk")));
         var bc1 = fblk.GpuTextures.First(t => t.Codec == "BC1/DXT1" && t.Width == 512);
@@ -512,6 +513,7 @@ public class RealDataTests
     [Fact]
     public void RealFtexInflateAndFvclWebm()
     {
+        if (!ClientAvailable) return;
         // texture/0000.fblk c0: 256x256 zlib RGBA32 source
         var ft = FblkFile.Load(File.ReadAllBytes(Path.Combine(ContentRoot, "store", "texture", "0000.fblk")));
         var outRgba = TextureDecoder.InflateFtex(ft, ft.Containers[0], out uint w, out uint h);
@@ -534,6 +536,7 @@ public class RealDataTests
     [Fact]
     public void RealFpakSectionBitfield()
     {
+        if (!ClientAvailable) return;
         // u32@8 = section-enable bitfield: bit2=FCKS, bit3=FGL2, bit4=FMS1
         var client = FerritePack.Open(Path.Combine(ContentRoot, "client.fpack"));
         var server = FerritePack.Open(Path.Combine(ContentRoot, "server.fpack"));
@@ -554,6 +557,7 @@ public class RealDataTests
     [Fact]
     public void RealFmsmGuidRecurrence()
     {
+        if (!ClientAvailable) return;
         var pack = FerritePack.Open(Path.Combine(ContentRoot, "client.fpack"));
         var fms1 = pack.GetSectionData("FMS1");
         var seen = new Dictionary<string, int>();

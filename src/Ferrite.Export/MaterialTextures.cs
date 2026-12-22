@@ -19,22 +19,39 @@ public static class MaterialTextures
         fixed (byte* p = mb)
         {
             if (!CookedRenderMaterial.TryOpen(p, mb.Length, out CookedRenderMaterial m)) return null;
-            RenderMaterialTexture pick = default; int rank = int.MaxValue; bool found = false;
-            foreach (var t in m.Textures)
-            {
-                string n = Encoding.UTF8.GetString(m.String(t.Name));
-                int r = Array.FindIndex(AlbedoNames, a => a.Equals(n, StringComparison.OrdinalIgnoreCase));
-                if (r < 0 && (n.Contains("albedo", StringComparison.OrdinalIgnoreCase) || n.Contains("basecolor", StringComparison.OrdinalIgnoreCase)
-                    || n.Contains("diffuse", StringComparison.OrdinalIgnoreCase))) r = AlbedoNames.Length;
-                if (r < 0 || r >= rank) continue;
-                if (t.Texture.Guid.IsEmpty && t.Reference.Guid.IsEmpty) continue;
-                pick = t; rank = r; found = true;
-            }
-            return found ? Decode(store, pick, maxSize) : null;
+            return AlbedoId(m) is { } pick ? Decode(store, pick, maxSize) : null;
         }
     }
 
-    static unsafe Rgba8Image Decode(FerriteStore store, RenderMaterialTexture t, int maxSize)
+    /// <summary>The slot that holds a material's colour texture, or null.</summary>
+    internal static RenderMaterialTexture? AlbedoId(CookedRenderMaterial m)
+    {
+        RenderMaterialTexture? pick = null; int rank = int.MaxValue;
+        foreach (var t in m.Textures)
+        {
+            string n = Encoding.UTF8.GetString(m.String(t.Name));
+            int r = Array.FindIndex(AlbedoNames, a => a.Equals(n, StringComparison.OrdinalIgnoreCase));
+            if (r < 0 && (n.Contains("albedo", StringComparison.OrdinalIgnoreCase) || n.Contains("basecolor", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("diffuse", StringComparison.OrdinalIgnoreCase))) r = AlbedoNames.Length;
+            if (r < 0 || r >= rank) continue;
+            if (t.Texture.Guid.IsEmpty && t.Reference.Guid.IsEmpty) continue;
+            pick = t; rank = r;
+        }
+        return pick;
+    }
+
+    static readonly string[] NormalNames = { "_BumpMap", "_NormalMap", "_Normal" };
+
+    /// <summary>The slot that holds a material's normal map, or null.</summary>
+    internal static RenderMaterialTexture? NormalId(CookedRenderMaterial m)
+    {
+        foreach (string want in NormalNames)
+            foreach (var t in m.Textures)
+                if (!(t.Texture.Guid.IsEmpty && t.Reference.Guid.IsEmpty) && Encoding.UTF8.GetString(m.String(t.Name)).Equals(want, StringComparison.OrdinalIgnoreCase)) return t;
+        return null;
+    }
+
+    internal static unsafe Rgba8Image Decode(FerriteStore store, RenderMaterialTexture t, int maxSize, bool normalPicture = false)
     {
         foreach (var id in new[] { t.Texture, GpuTextureFormat.Id(t.Reference), t.Reference })
         {
@@ -44,7 +61,7 @@ public static class MaterialTextures
             if (store.ReadBlob(tp, te) is not byte[] tb) continue;
             fixed (byte* b = tb)
             {
-                var img = kind == CookedKind.GpuTexture ? TextureDecoder.DecodeGpuTexture(b, tb.Length, maxSize, normalPicture: false) : TextureDecoder.DecodeTexture(b, tb.Length);
+                var img = kind == CookedKind.GpuTexture ? TextureDecoder.DecodeGpuTexture(b, tb.Length, maxSize, normalPicture) : TextureDecoder.DecodeTexture(b, tb.Length);
                 if (img != null && kind == CookedKind.Texture && Math.Max(img.Width, img.Height) > maxSize) img = TextureDecoder.Downscale(img, maxSize);
                 if (img != null) return img;
             }

@@ -12,11 +12,12 @@ public static class EditCommands
     public const string Help = """
           edit-text <dir> <path> <textfile> --out <overlaydir> [--pack <fpack>] [--index N] [--exact] [--all] [--copy]
           edit-audio <dir> <path> <file.ogg|file.wav> --out <overlaydir> [same options]
-          edit-texture <dir> <path> <image.png> --out <overlaydir> [same options]
+          edit-texture <dir> <path> <image.png> --out <overlaydir> [same options] [--uncompressed]
           edit-blob <dir> <path> <blobfile> --out <overlaydir> [same options] [--kind K] [--force]
                                             rebuild the FGTX/FACL/FTXT container of every matching entry from an
-                                            ordinary file (text utf-8, ogg vorbis / 16-bit PCM wav, PNG → RGBA8
-                                            single mip) or replace the cooked blob bytes verbatim (--force skips
+                                            ordinary file (text utf-8, ogg vorbis / 16-bit PCM wav, PNG →
+                                            compressed with mipmaps like the texture it replaces;
+                                            --uncompressed: exact RGBA8) or replace the cooked blob bytes verbatim (--force skips
                                             the container magic check). <path> is a case-insensitive substring of
                                             the entry's source path; use "*" with --index to ignore the path.
                                             Default: exactly one entry must match; --all edits every match.
@@ -37,7 +38,7 @@ public static class EditCommands
             if (a.StartsWith("--"))
             {
                 string k = a[2..];
-                if (k is "all" or "copy" or "force" or "exact") { flags.Add(k); continue; }
+                if (k is "all" or "copy" or "force" or "exact" or "uncompressed") { flags.Add(k); continue; }
                 if (i + 1 >= args.Count) throw new ArgumentException($"--{k} needs a value");
                 opt[k] = args[++i];
             }
@@ -133,7 +134,7 @@ public static class EditCommands
                 {
                     case "edit-text": session.ReplaceText(p, i, input); break;
                     case "edit-audio": session.ReplaceAudio(p, i, input); break;
-                    case "edit-texture": session.ReplaceTexture(p, i, input); break;
+                    case "edit-texture": session.ReplaceTexture(p, i, input, flags.Contains("uncompressed")); break;
                     default: session.ReplaceBlob(p, i, input, validateMagic: !force); break;
                 }
             }

@@ -308,7 +308,7 @@ public class EditTests
             PngWriter.WriteRgba(pngPath, img);
             byte[] png = File.ReadAllBytes(pngPath);
             try { File.Delete(pngPath); } catch { }
-            session.ReplaceTexture(texPack, texIdx, png);
+            session.ReplaceTexture(texPack, texIdx, png, uncompressed: true);
             byte[] newTexBlob = session.ReadBlob(texPack, texIdx);
             var stTex = session.GetEntry(texPack, texIdx);
             Assert.Equal(SHA256.HashData(newTexBlob), stTex.BlobHash);

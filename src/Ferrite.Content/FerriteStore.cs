@@ -154,7 +154,7 @@ public sealed class FerriteStore : IDisposable
                 if (name.Length == 0) continue;
                 bool canonical = path.Contains("Nature/Terrain/TextureSource", StringComparison.OrdinalIgnoreCase);
                 if (!d.TryGetValue(name, out var cur)) d[name] = (p, i);
-                else if (canonical && !cur.Pack.Path.Contains("Nature/Terrain/TextureSource", StringComparison.OrdinalIgnoreCase)) d[name] = (p, i);
+                else if (canonical && !PathOf(cur.Pack, cur.Entry).Contains("Nature/Terrain/TextureSource", StringComparison.OrdinalIgnoreCase)) d[name] = (p, i);
             }
         }
         _texPathIndex = d;

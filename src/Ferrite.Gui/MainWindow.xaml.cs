@@ -274,6 +274,7 @@ public partial class MainWindow : Window
         PreviewPanel.Children.Add(buttons);
         AddButton(buttons, "Export…", () => ExportEntry(item, st, blob));
         AddButton(buttons, "Export raw blob…", () => ExportRaw(item, st, blob));
+        if (st.Kind is CookedKind.Prefab or CookedKind.Model or CookedKind.Scene) AddButton(buttons, "Export glTF…", () => ExportGltf(item, st, blob));
         AddButton(buttons, "Replace raw blob…", () => ReplaceRaw(item));
 
         if (blob == null) return;
@@ -407,7 +408,7 @@ public partial class MainWindow : Window
                     MessageBox.Show(this, ex.Message, "Replace texture failed", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             });
-            AddText("Import converts the PNG to an uncompressed RGBA8 single-mip FGTX (rows flipped to bottom-up, flags/name preserved; cube/volume/array entries are rejected).", muted: true, size: 11);
+            AddText("The PNG is compressed and given mipmaps like the texture it replaces (sides that aren't multiples of 4 stay uncompressed). Cube, volume and array textures can't be replaced.", muted: true, size: 11);
         }
         else
         {
@@ -497,6 +498,25 @@ public partial class MainWindow : Window
             else MessageBox.Show(this, "Wrote:\n" + string.Join("\n", files), "Export", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    void ExportGltf(EntryItem item, EntryState st, byte[] blob)
+    {
+        if (blob == null) { MessageBox.Show(this, "No blob data to export.", "Export glTF", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        var dlg = new SaveFileDialog { Title = "Export as glTF", Filter = "glTF binary (*.glb)|*.glb", FileName = Path.GetFileNameWithoutExtension(item.EntryPath) + ".glb" };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+            var gltf = new GltfExporter(_session.Store);
+            var clips = gltf.OwnClips(st.Id.Guid);
+            var r = gltf.Export(blob, clips.Select(c => _session.Store.ReadBlob(c.pack, c.entry)), clips.Count);
+            System.Windows.Input.Mouse.OverrideCursor = null;
+            if (r == null) { MessageBox.Show(this, "This asset couldn't be read.", "Export glTF", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+            File.WriteAllBytes(dlg.FileName, r.Glb);
+            MessageBox.Show(this, $"{r.Meshes:N0} meshes, {r.Skins} skeletons, {r.Textures} textures, {r.Clips.Count} animation clips\n\nWrote:\n{dlg.FileName}", "Export glTF", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) { System.Windows.Input.Mouse.OverrideCursor = null; MessageBox.Show(this, ex.Message, "Export glTF failed", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     void ExportRaw(EntryItem item, EntryState st, byte[] blob)

@@ -413,12 +413,13 @@ public sealed class EditSession : IDisposable
         ReplaceBlob(pack, index, BlobBuilders.RebuildAudio(old, audioFile));
     }
 
-    /// <summary>Rebuilds the entry's FGTX container as a single-mip RGBA8 texture from PNG bytes.</summary>
-    public void ReplaceTexture(ContentPack pack, int index, byte[] pngFile)
+    /// <summary>Rebuilds the entry's FGTX container from PNG bytes, compressed and with mipmaps like the texture it replaces
+    /// (<see cref="BlobBuilders.RebuildGpuTexture(byte[], Ferrite.Export.Rgba8Image, bool)"/>); <paramref name="uncompressed"/>: exact RGBA8 pixels.</summary>
+    public void ReplaceTexture(ContentPack pack, int index, byte[] pngFile, bool uncompressed = false)
     {
         byte[] old = ReadBlob(pack, index)
             ?? throw new InvalidOperationException($"couldn't read the current blob of '{GetEntry(pack, index).Path}'");
-        ReplaceBlob(pack, index, BlobBuilders.RebuildGpuTexture(old, pngFile));
+        ReplaceBlob(pack, index, BlobBuilders.RebuildGpuTexture(old, pngFile, uncompressed));
     }
 
     static bool IsSameOrUnder(string path, string dir)

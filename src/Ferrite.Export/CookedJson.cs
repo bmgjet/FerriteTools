@@ -9,7 +9,9 @@ namespace Ferrite.Export;
 /// <summary>
 /// Cooked assets (prefabs, scenes, models, .asset / .mat data) as JSON-able trees: root GameObjects with their
 /// components (MonoBehaviours named from the ScriptIndex) and children, or a non-GameObject asset's objects with
-/// their fields. References resolve to source paths through the store.
+/// their fields. References resolve to source paths through the store; a reference inside the asset is "#id", and every
+/// GameObject, component and object carries its "id" in the same form. One to
+/// something the cooker left out (Unity's m_PrefabInstance records, stripped LOD renderers) says "#id (not in this file)".
 /// </summary>
 public sealed class CookedJson : IDisposable
 {
@@ -19,7 +21,7 @@ public sealed class CookedJson : IDisposable
     public CookedJson(FerriteStore store)
     {
         _store = store;
-        var si = store?.ReadTable(AssetId.ScriptIndex);
+        var si = ScriptIndexTable.Read(store);
         if (si != null) _si = store.Pin(si);
     }
 
@@ -36,7 +38,7 @@ public sealed class CookedJson : IDisposable
         var objs = new List<object>();
         for (int o = 0; o < ca.ObjectCount && o < maxObjects; o++)
         {
-            var d = new OrderedDictionary { ["type"] = TypeName(ca, o) };
+            var d = new OrderedDictionary { ["type"] = TypeName(ca, o), ["id"] = Id(ca, o) };
             if (fieldDepth > 0) d["fields"] = Block(ca, ca.FieldsOf(o), 0);
             objs.Add(d);
         }
@@ -68,18 +70,21 @@ public sealed class CookedJson : IDisposable
         return UnityClassName(ob.ClassId) ?? $"class {ob.ClassId}";
     }
 
+    static string Id(CookedAsset ca, int o) => $"#{ca.Object(o).FileId}";
+
     object Go(CookedAsset ca, int go, int depth, int fieldDepth, int maxDepth)
     {
         var gf = ca.FieldsOf(go);
         var d = new OrderedDictionary
         {
             ["name"] = gf.TryGet("m_Name"u8, out var nv) ? Value(ca, nv, 0) : "",
+            ["id"] = Id(ca, go),
             ["active"] = gf.TryGet("m_IsActive"u8, out var av) ? Value(ca, av, 0) : null,
         };
         var comps = new List<object>();
         foreach (int c in ca.ComponentsOf(go))
         {
-            var cd = new OrderedDictionary { ["type"] = TypeName(ca, c) };
+            var cd = new OrderedDictionary { ["type"] = TypeName(ca, c), ["id"] = Id(ca, c) };
             if (fieldDepth > 1 || (fieldDepth == 1 && ca.Object(c).ClassId != 4)) cd["fields"] = Block(ca, ca.FieldsOf(c), 0);
             comps.Add(cd);
         }
@@ -123,7 +128,8 @@ public sealed class CookedJson : IDisposable
             case CookedValueKind.LocalRef:
             {
                 if (!v.TryGetReference(out long fileId, out var guid, out _)) return null;
-                if (v.Kind == CookedValueKind.LocalRef || guid.IsEmpty) return fileId == 0 ? null : $"#{fileId}";
+                if (v.Kind == CookedValueKind.LocalRef || guid.IsEmpty)
+                    return fileId == 0 ? null : ca.TryFindObject(fileId, out _) ? $"#{fileId}" : $"#{fileId} (not in this file)";   // editor records and stripped renderers aren't cooked
                 string p = RefPath(new AssetId(guid, fileId));
                 return p != null ? (fileId != 0 ? $"{p} #{fileId}" : p) : $"{guid}:{fileId}";
             }

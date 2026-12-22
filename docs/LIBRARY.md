@@ -11,12 +11,11 @@ server and their `store` folder. This guide shows how to use the libraries from 
 | Library | Target | Use it to |
 |---|---|---|
 | `Ferrite.Content` | net8.0 | Open a content folder, find entries by path or id, read blobs, and read the cooked formats: prefabs and other cooked assets, render meshes, GPU textures, materials, audio, animation clips, terrains, collision, the string pool and the script index. |
-| `Ferrite.Export` | net8.0 | Turn cooked data into ordinary files and objects: meshes (OBJ, or `MeshData` arrays), textures (RGBA pixels, PNG), audio (OGG / WAV), video (WebM), JSON trees of assets, a prefab flattened into its meshes, a material's colour texture. No game engine needed. |
-| `Ferrite.Edit` | net11.0 | Replace text, audio, textures or raw blobs, and write an overlay content folder (the original folder is never changed). |
-| `Ferrite.Core` | net11.0 | Low level: the pack (`.fpack`) and bucket (`.fblk`) container formats, rehashing and index patching. Most tools don't need it directly. |
+| `Ferrite.Export` | net8.0 | Turn cooked data into ordinary files and objects: meshes (OBJ, or `MeshData` arrays), textures (RGBA pixels, PNG), audio (OGG / WAV), video (WebM), JSON trees of assets, a prefab flattened into its meshes or saved as glTF with its animations, a material's colour texture. No game engine needed. |
+| `Ferrite.Edit` | net8.0, net11.0 | Replace text, audio, textures or raw blobs, and write an overlay content folder (the original folder is never changed). |
+| `Ferrite.Core` | net8.0, net11.0 | Low level: the pack (`.fpack`) and bucket (`.fblk`) container formats, rehashing and index patching. Most tools don't need it directly. |
 
-`Ferrite.Content` and `Ferrite.Export` target .NET 8, so they work in any current .NET project, including Godot 4 C#
-and Unity-free tools. `Ferrite.Edit` and `Ferrite.Core` need .NET 11.
+All four work on .NET 8 and later, including Godot 4 C# and Unity-free tools.
 
 ## Adding the libraries to a project
 
@@ -40,8 +39,7 @@ and reference them:
 </ItemGroup>
 ```
 
-`Ferrite.Core` (and `Ferrite.Edit`, which uses it) needs the `System.IO.Hashing` NuGet package: add
-`<PackageReference Include="System.IO.Hashing" Version="11.0.1" />` when you reference the DLLs.
+`Ferrite.Core` (and `Ferrite.Edit`, which uses it) needs `System.IO.Hashing.dll`, which is in `lib` too: reference it the same way.
 
 Many readers work on raw memory, so set `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>` in your project when you call
 the `byte*` APIs yourself.
@@ -109,7 +107,9 @@ File.WriteAllText(@"C:\out\mesh.obj", ObjWriter.Write(mesh));   // OBJ is right-
 ## A whole prefab as meshes
 
 `PrefabMeshes` walks a Prefab, Model or Scene like the game shows it up close (inactive objects, shadow proxies, rotor
-blur discs and lower LOD levels are skipped) and returns each renderer's mesh, world matrix and materials:
+blur discs and lower LOD levels are skipped) and returns each renderer's mesh, world matrix and materials. Which
+LOD level is the detailed one is read from the prefab's LOD components, or from the object names where it has none. Rigged
+meshes come posed by their bones, already in prefab space (`part.Posed`; `part.World` is then the identity):
 
 ```csharp
 store.TryFindPath("assets/content/vehicles/minicopter/minicopter.entity.prefab", out var pp, out int pe);
@@ -122,6 +122,23 @@ foreach (var part in parts)
 }
 PrefabMeshes.Bounds(parts, out var min, out var max);
 ```
+
+The largest monuments have about 9,400 parts. `Build(store, blob, out bool truncated, maxParts)` stops at `maxParts` (50,000 unless
+you say otherwise) and tells you when it left something out.
+
+For your own skinning, `MeshData.BoneIndices`, `BoneWeights` (four per vertex) and `BindPoses` hold the rig of a decoded mesh.
+
+## glTF with skeleton and animations
+
+```csharp
+store.TryFindPath("assets/rust.ai/agents/bear/model/animations/bear@walk_angry.fbx", out var mp, out int me);
+GltfResult r = new GltfExporter(store) { MaxTextureSize = 1024 }.Export(mp, me);   // with the clips made in the same .fbx
+File.WriteAllBytes(@"C:\out\bear_walk.glb", r.Glb);
+foreach (GltfClip c in r.Clips) Console.WriteLine($"{c.Name}: {c.Bones} bones{(c.OtherSkeleton ? " (made on another skeleton)" : "")}");
+```
+
+Pass more clips (pack and entry pairs) as the third argument; they are matched by bone path. `OtherSkeleton` warns that a clip holds many bones at
+other lengths than this asset's: it would distort the model, so export the clip's own `.fbx` instead.
 
 To draw in a right-handed engine (WPF, OpenGL, Godot …) mirror Z: use `(x, y, -z)` for positions and normals; the mirror
 also turns Unity's clockwise front faces counter-clockwise, so keep the triangle order. Flip V (`1 - v`) when your
@@ -145,7 +162,7 @@ unsafe
         }
     }
 }
-// or the whole thing as a JSON-ready tree (script names from the ScriptIndex, references as asset paths):
+// or the whole thing as a JSON-ready tree (script names from the ScriptIndex, references as asset paths or as the "id" of an object in the tree):
 using var cj = new CookedJson(store);
 unsafe { fixed (byte* p = blob) if (CookedAsset.TryOpen(p, blob.Length, out var ca)) Console.WriteLine(Json.Write(cj.AssetTree(ca))); }
 ```
@@ -160,7 +177,7 @@ byte[] sp = store.ReadTable(AssetId.StringPool);
 string listing = TableText.StringPool(sp, out int count);   // "id  path" rows, as the game's prefab ids map to paths
 unsafe { fixed (byte* p = sp) if (StringPoolView.TryOpen(p, sp.Length, out var view)) { uint id = view.IdAt(0); } }
 
-byte[] si = store.ReadTable(AssetId.ScriptIndex);
+byte[] si = ScriptIndexTable.Read(store);   // the content's own table, or a saved copy (ScriptIndexTable.Save) when it ships without one
 string scripts = TableText.ScriptIndex(si, out int scriptCount);   // script GUID, execution order, script path
 ```
 
@@ -171,7 +188,7 @@ using Ferrite.Edit;
 
 using var session = EditSession.Open(@"C:\Games\Rust");   // the game folder or its data\content
 session.Store.TryFindPath("assets/.../some_texture.png", out var tp, out int te);
-session.ReplaceTexture(tp, te, File.ReadAllBytes("new.png"));        // PNG -> uncompressed RGBA8 GPU texture
+session.ReplaceTexture(tp, te, File.ReadAllBytes("new.png"));        // PNG -> mipmaps, compressed like the old texture (uncompressed: true keeps exact pixels)
 session.ReplaceText(tp2, te2, File.ReadAllBytes("new.txt"));          // UTF-8 text
 session.ReplaceAudio(ap, ae, File.ReadAllBytes("new.ogg"));           // Ogg Vorbis or 16-bit WAV
 OverlaySummary result = session.Materialize(@"C:\RustOverlay");       // a new or empty folder on the same drive

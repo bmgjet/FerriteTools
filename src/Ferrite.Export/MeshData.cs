@@ -15,6 +15,11 @@ public sealed class MeshData
     public Vector2[] Uv0;          // null when none
     public Vector2[] Uv1;          // second UV set (blend-layer masks), null when none
     public Vector4[] Colors;       // vertex colours (blend weights / masks), null when none
+    /// <summary>Four bone indices and weights per vertex (weights add up to 1), null for a mesh without bones.</summary>
+    public int[] BoneIndices;
+    public float[] BoneWeights;
+    /// <summary>Mesh space to bone space per bone (inverse bind pose; row-vector convention), null without bones.</summary>
+    public Matrix4x4[] BindPoses;
     public List<int[]> Submeshes = new();
     public int LodLevel;           // generated LOD level for a shared-vertex render mesh, else 0
 
@@ -47,8 +52,46 @@ public static class MeshDecoder
             md.Colors = new Vector4[n];
             for (int i = 0; i < n; i++) md.Colors[i] = new Vector4(f[i * 4], f[i * 4 + 1], f[i * 4 + 2], f[i * 4 + 3]);
         }
+        ReadBones(m, md);
         MeshletSubmeshes(in m, n, md.Submeshes);
         return md.Submeshes.Count > 0 ? md : null;
+    }
+
+    static void ReadBones(CookedRenderMesh m, MeshData md)
+    {
+        var bones = m.Bones;
+        int n = m.VertexCount;
+        if (bones.Length == 0 || !m.TryGetStream(MeshAttribute.BlendIndices, out var bis)) return;
+        int di = Math.Min(4, (int)bis.Dimension), dw = 0;
+        var bi = new float[n * 4];
+        var bw = new float[n * 4];
+        if (di < 1 || !ReadRenderStream(m, in bis, bi, di)) return;
+        if (m.TryGetStream(MeshAttribute.BlendWeight, out var bws))
+        {
+            dw = Math.Min(4, (int)bws.Dimension);
+            if (dw > 0 && !ReadRenderStream(m, in bws, bw, dw)) dw = 0;
+        }
+        md.BoneIndices = new int[n * 4];
+        md.BoneWeights = new float[n * 4];
+        for (int v = 0; v < n; v++)
+        {
+            float sum = 0f;
+            for (int k = 0; k < di; k++)
+            {
+                int bone = (int)bi[v * di + k];
+                float w = k < dw ? bw[v * dw + k] : 0f;
+                if (bone < 0 || bone >= bones.Length || !(w > 0f)) continue;
+                md.BoneIndices[v * 4 + k] = bone; md.BoneWeights[v * 4 + k] = w; sum += w;
+            }
+            if (sum > 0f) for (int k = 0; k < 4; k++) md.BoneWeights[v * 4 + k] /= sum;
+            else { md.BoneIndices[v * 4] = Math.Clamp((int)bi[v * di], 0, bones.Length - 1); md.BoneWeights[v * 4] = 1f; }   // no weights: rigid to its first bone
+        }
+        md.BindPoses = new Matrix4x4[bones.Length];
+        for (int b = 0; b < bones.Length; b++)
+        {
+            var r0 = bones[b].BindRow0; var r1 = bones[b].BindRow1; var r2 = bones[b].BindRow2;
+            md.BindPoses[b] = new Matrix4x4(r0.X, r1.X, r2.X, 0f, r0.Y, r1.Y, r2.Y, 0f, r0.Z, r1.Z, r2.Z, 0f, r0.W, r1.W, r2.W, 1f);
+        }
     }
 
     /// <summary>Any render mesh: a generated LOD (SharedVertices) is rebuilt over its base mesh's vertex buffer

@@ -59,9 +59,10 @@ public partial class MainWindow
     void Show3DPreview(EntryItem item, EntryState st, byte[] blob)
     {
         List<PrefabMeshPart> parts;
+        bool cut = false;
         try
         {
-            parts = st.Kind is CookedKind.RenderMesh or CookedKind.Mesh ? MeshParts(st, blob) : PrefabMeshes.Build(_session.Store, blob);
+            parts = st.Kind is CookedKind.RenderMesh or CookedKind.Mesh ? MeshParts(st, blob) : PrefabMeshes.Build(_session.Store, blob, out cut);
         }
         catch (Exception ex) { AddText($"3D preview failed: {ex.Message}", muted: true, size: 11); return; }
         if (parts.Count == 0 || !PrefabMeshes.Bounds(parts, out var min, out var max))
@@ -137,7 +138,7 @@ public partial class MainWindow
         };
         host.MouseWheel += (_, e) => { orbit.Dist = Math.Max(0.05, orbit.Dist * (e.Delta > 0 ? 0.87 : 1.15)); PlaceCamera(orbit); e.Handled = true; };
         PreviewPanel.Children.Add(host);
-        AddText($"{meshes:N0} mesh parts · {tris:N0} triangles · {size.X:0.##} × {size.Y:0.##} × {size.Z:0.##} m   (drag to turn, wheel to zoom)" + (tris > Max3DTriangles ? " · preview capped" : ""), muted: true, size: 11);
+        AddText($"{meshes:N0} mesh parts · {tris:N0} triangles · {size.X:0.##} × {size.Y:0.##} × {size.Z:0.##} m   (drag to turn, wheel to zoom)" + (tris > Max3DTriangles || cut ? " · too big to show whole: some parts are left out" : ""), muted: true, size: 11);
     }
 
     static void PlaceCamera(Orbit o)

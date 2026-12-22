@@ -35,12 +35,14 @@ content folder (changed files written, the rest hardlinked or copied).
 
 - **Browse:** filter by pack (client / server), kind, path text, or only edited entries.
 - **3D preview:** Prefab, Model (e.g. `.fbx`), Scene, RenderMesh and Mesh entries are drawn in 3D with their colour
-  textures, the way the game shows them up close (lower LOD levels, shadow proxies and rotor blur discs left out).
+  textures, the way the game shows them up close: rigged models posed by their bones, and lower LOD levels, shadow proxies and
+  rotor blur discs left out.
   Effects and script-only prefabs say they have no visible meshes. The JSON tree of the asset is shown under the view.
 - **Videos:** VideoClip entries play in the preview with their sound (ffmpeg), or open in your video player.
 - **Textures, audio, text:** picture previews, audio playback, a text editor with **Apply**.
 - **Tables:** the StringPool (every prefab and asset path with its id) and the ScriptIndex as scrollable text.
-- **Export…** writes an entry as ordinary files; **Export raw blob…** the cooked bytes.
+- **Export…** writes an entry as ordinary files; **Export raw blob…** the cooked bytes; **Export glTF…** a
+  Prefab, Model or Scene as one `.glb` with textures, skeleton and its own animations (Blender, Godot, Unity …).
 - **Replace:** PNG for GPU textures, OGG / WAV for audio, text for text entries, any file for a raw blob.
 - **Save overlay…** writes the edited content folder.
 
@@ -73,6 +75,17 @@ Commands that work on a whole content folder (the game folder or its `data\conte
 | Prefab, Scene, Model, Data (.asset, .mat …) | `.json` trees (GameObjects, components named from the ScriptIndex, fields, references as paths) |
 | anything else, or `--raw` | `.<kind>.bin` |
 
+In the `.json` trees every GameObject, component and object has an `id` (`#123`), and a reference inside the asset is that id.
+`#123 (not in this file)` points at something the cooker left out, such as Unity's `m_PrefabInstance` records.
+
+- `export-gltf <dir> <path> <out.glb> [--clips <text>] [--limit N] [--texture-size N]`: writes a Prefab, Model or Scene as one
+  glTF file: its object tree, meshes, skeletons, colour and normal textures, and the animation clips of its own source file
+  (an `.fbx`'s clips come on the skeleton they were made for). `--clips` adds clips whose file path or name contains the text, matched
+  by bone name. Many of Rust's player clips were made on a skeleton of other proportions; the command says so when one doesn't fit.
+- `save-script-index <dir> [file]`: some Ferrite builds ship without the script index, and then scripts have no names in the JSON
+  trees. This saves the table from a content folder that has one. The copy is used whenever a content folder has none, from
+  `ferrite_scriptindex.bin` beside the program or the file in the `FERRITE_SCRIPTINDEX` environment variable.
+
 ### Editing content (overlay content folder)
 
 `Ferrite.Edit` stages replacements in memory and writes an **overlay content folder**; the source content folder is
@@ -82,8 +95,9 @@ never modified:
   rebuilds the FTXT container from UTF-8 text.
 - `edit-audio <dir> <path> <file.ogg|file.wav> --out <overlaydir> [same options]`
   rebuilds the FACL container from Ogg Vorbis or 16-bit PCM WAV.
-- `edit-texture <dir> <path> <image.png> --out <overlaydir> [same options]`
-  imports a PNG as an uncompressed RGBA8 single-mip FGTX (cube/volume/array textures are rejected).
+- `edit-texture <dir> <path> <image.png> --out <overlaydir> [same options] [--uncompressed]`
+  imports a PNG with mipmaps, compressed like the texture it replaces (BC1, BC4, BC5 or BC7). `--uncompressed` keeps the exact pixels at
+  several times the size; images whose sides aren't multiples of 4 are always stored that way. Cube/volume/array textures are rejected.
 - `edit-blob <dir> <path> <blobfile> --out <overlaydir> [same options] [--kind K] [--force]`
   replaces the cooked blob bytes verbatim; the container magic must match unless `--force` is passed.
 
@@ -156,12 +170,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_release.ps1
 | Project | Target | What it is |
 |---|---|---|
 | `src/Ferrite.Content` | net8.0 | The engine's pack and cooked-format readers (FerriteStore, CookedAsset, CookedRenderMesh, CookedGpuTexture, CookedClip, CookedTerrainData, …). |
-| `src/Ferrite.Export` | net8.0 | Exporters with no game-engine dependency: meshes (OBJ / `MeshData`), GPU textures (RGBA, PNG), audio, video, JSON trees, `PrefabMeshes`, `MaterialTextures`, `TableText`. |
-| `src/Ferrite.Core` | net11.0 | Pack and `.fblk` container reading and writing (FPAK v6 sections, rehash, patch-index), PNG writer and BC decoder. |
-| `src/Ferrite.Edit` | net11.0 | Overlay editing (`EditSession`, `BlobBuilders`, `PngReader`). |
+| `src/Ferrite.Export` | net8.0 | Exporters with no game-engine dependency: meshes (OBJ / `MeshData`), GPU textures (RGBA, PNG), audio, video, JSON trees, `PrefabMeshes`, `GltfExporter`, `MaterialTextures`, `TableText`. |
+| `src/Ferrite.Core` | net8.0, net11.0 | Pack and `.fblk` container reading and writing (FPAK v6 sections, rehash, patch-index), PNG writer and BC decoder. |
+| `src/Ferrite.Edit` | net8.0, net11.0 | Overlay editing (`EditSession`, `BlobBuilders`, `BlockEncoder`, `MipChain`, `PngReader`). |
 | `src/Ferrite.Cli` | net11.0 | The `ferrite` command line. |
 | `src/Ferrite.Gui` | net11.0-windows | The Ferrite Content Editor (WPF). |
-| `tests/Ferrite.Core.Tests` | net11.0 | Unit tests (synthetic builders plus real-content tests when a game folder is present). |
+| `tests/Ferrite.Core.Tests` | net8.0, net11.0 | Unit tests (synthetic builders plus real-content tests when a game folder is present). |
 
 `Ferrite.Content` is developed in the RustBuild map editor (`libs\FerriteContent`) and copied here with its
 `tools\sync_ferritetools.ps1`; fixes to it are best made there.

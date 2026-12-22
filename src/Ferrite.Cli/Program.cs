@@ -46,6 +46,8 @@ public static class Program
             "content" => ContentCommands.Content(rest),
             "find" => ContentCommands.Find(rest),
             "export" => ContentCommands.Export(rest),
+            "export-gltf" => ContentCommands.ExportGltf(rest),
+            "save-script-index" => ContentCommands.SaveScriptIndex(rest),
             "edit-text" => EditCommands.EditText(rest),
             "edit-audio" => EditCommands.EditAudio(rest),
             "edit-texture" => EditCommands.EditTexture(rest),

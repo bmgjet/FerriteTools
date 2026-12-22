@@ -1,7 +1,7 @@
 # Builds a FerriteTools release into release\FerriteTools-<version>\ and zips it (release\FerriteTools-<version>-win-x64.zip):
 #   FerriteContentEditor.exe   the content editor, self-contained single file (no .NET install needed)
 #   ferrite.exe                the command line, self-contained single file
-#   lib\                       Ferrite.Content / Ferrite.Export (net8.0), Ferrite.Edit / Ferrite.Core (net11.0) DLLs + XML docs
+#   lib\                       Ferrite.Content / Export / Edit / Core DLLs for .NET 8 and later + XML docs
 #   README.md, LICENSE.md, docs\LIBRARY.md, ferrite-core-inductor.ico
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_release.ps1 [-Version 1.0.0] [-Dotnet <dotnet.exe>]
 # Needs the .NET 11 SDK (on PATH, or %USERPROFILE%\.dotnet\dotnet.exe).
@@ -37,7 +37,7 @@ Remove-Item -Recurse -Force (Join-Path $out '.gui'), (Join-Path $out '.cli')
 Write-Host "[release] libraries"
 foreach ($p in 'Ferrite.Content\Ferrite.Content.csproj', 'Ferrite.Export\Ferrite.Export.csproj', 'Ferrite.Edit\Ferrite.Edit.csproj', 'Ferrite.Core\Ferrite.Core.csproj') {
     $tmp = Join-Path $out '.lib'
-    & $Dotnet build (Join-Path $root "src\$p") -c Release "-p:Version=$Version" -p:GenerateDocumentationFile=true '-p:NoWarn=CS1591%3BCS1573%3BCS1572%3BCS1574%3BCS1587' -o $tmp -v q
+    & $Dotnet build (Join-Path $root "src\$p") -c Release -f net8.0 "-p:Version=$Version" -p:GenerateDocumentationFile=true -p:CopyLocalLockFileAssemblies=true '-p:NoWarn=CS1591%3BCS1573%3BCS1572%3BCS1574%3BCS1587' -o $tmp -v q
     if ($LASTEXITCODE -ne 0) { throw "$p build failed" }
 }
 Get-ChildItem (Join-Path $out '.lib') -File | Where-Object { $_.Name -match '^(Ferrite\.(Content|Export|Edit|Core)|System\.IO\.Hashing)\.(dll|xml)$' } |
