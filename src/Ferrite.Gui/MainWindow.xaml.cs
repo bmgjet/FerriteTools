@@ -27,7 +27,9 @@ public partial class MainWindow : Window
     List<EntryItem> _items = new();
     ICollectionView _view;
     EntryItem _selected;
-    MediaElement _player;
+    System.Diagnostics.Process _player;
+    MediaPlayer _nativeAudio;
+    Action _playSelectedAudio;
     readonly DispatcherTimer _filterTimer;
     bool _busy;
     bool _suppressFilter;
@@ -35,6 +37,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        EntriesGrid.PreviewMouseDoubleClick += EntriesGrid_PreviewMouseDoubleClick;
         // fit small screens (1366×768 laptops): never larger than the work area, so the title bar and toolbar stay on screen
         var wa = SystemParameters.WorkArea;
         Width = Math.Min(Width, wa.Width * 0.96);
@@ -225,15 +228,81 @@ public partial class MainWindow : Window
         ShowPreview(item);
     }
 
+    void EntriesGrid_PreviewMouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_busy || e.ChangedButton != System.Windows.Input.MouseButton.Left ||
+            _playSelectedAudio == null || e.OriginalSource is not DependencyObject source) return;
+        if (ItemsControl.ContainerFromElement(EntriesGrid, source) is not DataGridRow row ||
+            row.Item is not EntryItem item || item.Kind != CookedKind.AudioClip ||
+            !ReferenceEquals(item, _selected) || !ReferenceEquals(item, EntriesGrid.SelectedItem)) return;
+
+        e.Handled = true;
+        _playSelectedAudio();
+    }
+
     // ---------- preview pane ----------
+
+    void StopAudio()
+    {
+        _nativeAudio?.Close();
+        _nativeAudio = null;
+        var p = _player;
+        _player = null;
+        if (p == null) return;
+        try { if (!p.HasExited) p.Kill(); }
+        catch (InvalidOperationException) { }
+    }
+
+    async Task PlayAudioAsync(string path, TextBlock status)
+    {
+        StopAudio();
+        var ff = Ffmpeg();
+        var exe = ff == null ? null : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(ff)), "ffplay.exe");
+        if (!File.Exists(exe))
+        {
+            // Keep native playback available without an FFmpeg installation.
+            var native = _nativeAudio = new MediaPlayer { Volume = 0.9 };
+            native.MediaFailed += (_, e) =>
+            {
+                if (_nativeAudio == native)
+                    status.Text = $"Windows playback failed: {e.ErrorException.Message} Try an FFmpeg build with ffplay.exe.";
+            };
+            native.MediaEnded += (_, _) => { if (_nativeAudio == native) status.Text = "Finished"; };
+            try
+            {
+                status.Text = "Playing…";
+                native.Open(new Uri(path, UriKind.Absolute));
+                native.Play();
+            }
+            catch (Exception ex) { status.Text = ex.Message; }
+            return;
+        }
+
+        using var p = new System.Diagnostics.Process();
+        _player = p;
+        try
+        {
+            p.StartInfo = new System.Diagnostics.ProcessStartInfo(exe)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,
+                ArgumentList = { "-nodisp", "-autoexit", "-loglevel", "error", "-volume", "80", "-protocol_whitelist", "file", "-f",
+                    Path.GetExtension(path).Equals(".ogg", StringComparison.OrdinalIgnoreCase) ? "ogg" : "wav", "-i", path }
+            };
+            p.Start();
+            status.Text = "Playing…";
+            var errors = (await p.StandardError.ReadToEndAsync()).Replace("\u001b[2K", "").Trim();
+            await p.WaitForExitAsync();
+            if (_player == p) status.Text = !string.IsNullOrWhiteSpace(errors) ? errors.Trim() :
+                p.ExitCode == 0 ? "Finished" : $"Playback failed ({p.ExitCode})";
+        }
+        catch (Exception ex) { if (_player == p) status.Text = ex.Message; }
+        finally { if (_player == p) _player = null; }
+    }
 
     void StopPlayer()
     {
-        if (_player != null)
-        {
-            try { _player.Stop(); _player.Source = null; } catch { }
-            _player = null;
-        }
+        _playSelectedAudio = null;
+        StopAudio();
         StopVideo();   // Previews.cs
     }
 
@@ -429,18 +498,13 @@ public partial class MainWindow : Window
 
         if (audioFile != null && File.Exists(audioFile))
         {
-            var me = new MediaElement
-            {
-                LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual,
-                Volume = 0.9, Height = 32, Margin = new Thickness(0, 2, 0, 6), HorizontalAlignment = HorizontalAlignment.Stretch,
-            };
-            try { me.Source = new Uri(audioFile, UriKind.Absolute); } catch { }
-            _player = me;
-            PreviewPanel.Children.Add(me);
+            var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,4,0,6) };
             var bar = new WrapPanel();
             PreviewPanel.Children.Add(bar);
-            AddButton(bar, "Play", () => { try { if (_player != null) { _player.Position = TimeSpan.Zero; _player.Play(); } } catch { } });
-            AddButton(bar, "Stop", () => { try { _player?.Stop(); } catch { } });
+            PreviewPanel.Children.Add(status);
+            _playSelectedAudio = () => { _ = PlayAudioAsync(audioFile, status); };
+            AddButton(bar, "Play", _playSelectedAudio);
+            AddButton(bar, "Stop", () => { StopAudio(); status.Text = "Stopped"; });
         }
         else AddText("Couldn't export the audio stream for playback preview.", muted: true);
 

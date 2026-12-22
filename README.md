@@ -40,6 +40,8 @@ content folder (changed files written, the rest hardlinked or copied).
   Effects and script-only prefabs say they have no visible meshes. The JSON tree of the asset is shown under the view.
 - **Videos:** VideoClip entries play in the preview with their sound (ffmpeg), or open in your video player.
 - **Textures, audio, text:** picture previews, audio playback, a text editor with **Apply**.
+  Double-click an AudioClip row or press **Play** to play it from the start. Selecting another row stops playback.
+  Audio uses `ffplay.exe` beside `ffmpeg.exe` when available and falls back to Windows playback otherwise.
 - **Tables:** the StringPool (every prefab and asset path with its id) and the ScriptIndex as scrollable text.
 - **Export…** writes an entry as ordinary files; **Export raw blob…** the cooked bytes; **Export glTF…** a
   Prefab, Model or Scene as one `.glb` with textures, skeleton and its own animations (Blender, Godot, Unity …).
